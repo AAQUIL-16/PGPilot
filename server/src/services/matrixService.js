@@ -83,35 +83,22 @@ async function calculateCommuteMatrix(
       units: "km",
     }),
   });
-const responseText = await response.text();
 
-let data;
+  const data = await response.json();
 
-try {
-  data = JSON.parse(responseText);
-} catch (error) {
-  console.error("OpenRouteService returned non-JSON response:", {
-    status: response.status,
-    contentType: response.headers.get("content-type"),
-    body: responseText.slice(0, 300),
-  });
+  if (!response.ok) {
+    throw new Error(
+      data.error?.message ||
+        `Matrix API failed with status ${response.status}`
+    );
+  }
 
-  throw new Error(
-    `OpenRouteService returned a non-JSON response (HTTP ${response.status})`
-  );
-}
-
-if (!response.ok) {
-  console.error("OpenRouteService matrix API error:", {
-    status: response.status,
-    message: data.error?.message,
-  });
-
-  throw new Error(
-    data.error?.message ||
-      `Matrix API failed with status ${response.status}`
-  );
-}
+  if (
+    !Array.isArray(data.durations) ||
+    !Array.isArray(data.distances)
+  ) {
+    throw new Error("Invalid Matrix API response");
+  }
 
   // Convert API results into commute information
   return pgs.map((pg, index) => {
