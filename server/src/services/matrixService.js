@@ -52,7 +52,6 @@ async function calculateCommuteMatrix(
   }
 
   const matrixApiUrl = `${MATRIX_API_BASE_URL}/${mode}`;
-
   const response = await fetch(matrixApiUrl, {
     method: "POST",
     headers: {
@@ -69,7 +68,22 @@ async function calculateCommuteMatrix(
     }),
   });
 
-  const data = await response.json();
+  const responseText = await response.text();
+
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    console.error("Matrix API returned non-JSON:", {
+      status: response.status,
+      contentType: response.headers.get("content-type"),
+      bodyStart: responseText.slice(0, 500),
+    });
+
+    throw new Error(
+      `Matrix API returned non-JSON response (HTTP ${response.status})`
+    );
+  }
 
   if (!response.ok) {
     throw new Error(
