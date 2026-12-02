@@ -52,6 +52,7 @@ async function calculateCommuteMatrix(
   }
 
   const matrixApiUrl = `${MATRIX_API_BASE_URL}/${mode}`;
+  
   const response = await fetch(matrixApiUrl, {
     method: "POST",
     headers: {
@@ -70,30 +71,38 @@ async function calculateCommuteMatrix(
 
   const responseText = await response.text();
 
-let data;
-try {
-  data = JSON.parse(responseText);
-} catch {
-  console.error("Matrix API returned non-JSON:", {
-    status: response.status,
-    contentType: response.headers.get("content-type"),
-    bodyStart: responseText.slice(0, 500),
-  });
+  let data;
 
-  throw new Error(
-    `Matrix API returned non-JSON response (HTTP ${response.status})`
-  );
-}
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    console.error("OpenRouteService non-JSON response:", {
+      url: matrixApiUrl,
+      status: response.status,
+      contentType: response.headers.get("content-type"),
+      bodyStart: responseText.slice(0, 500),
+    });
 
-  if (!response.ok) {
     throw new Error(
-      data.error?.message ||
-        `Matrix API failed with status ${response.status}`
+      `OpenRouteService returned HTML or invalid JSON (HTTP ${response.status})`
     );
   }
 
-  if (!Array.isArray(data.durations) || !Array.isArray(data.distances)) {
-    throw new Error("Invalid Matrix API response");
+  if (!response.ok) {
+    console.error("OpenRouteService API error:", {
+      status: response.status,
+      error: data.error,
+    });
+
+    throw new Error(
+      data.error?.message ||
+      `OpenRouteService failed with HTTP ${response.status}`
+    );
+  }
+
+  if (!Array.isArray(data.durations) ||
+      !Array.isArray(data.distances)) {
+    throw new Error("Invalid OpenRouteService matrix response");
   }
 
   return pgs.map((pg, index) => {
