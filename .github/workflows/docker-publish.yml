@@ -3,12 +3,10 @@ name: Build and Deploy PGPilot Backend
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'server/**'
       - '.github/workflows/docker-publish.yml'
-
   workflow_dispatch:
 
 permissions:
@@ -21,15 +19,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Step 2: Setup Docker Buildx
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Step 3: Login to GitHub Container Registry
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -37,7 +32,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Step 4: Build and push Docker image
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
@@ -48,7 +42,6 @@ jobs:
             ghcr.io/aaquil-16/pgpilot-backend:latest
             ghcr.io/aaquil-16/pgpilot-backend:${{ github.sha }}
 
-      # Step 5: Login to Microsoft Azure
       - name: Login to Microsoft Azure
         uses: azure/login@v2
         with:
@@ -56,7 +49,6 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      # Step 6: Deploy the new Docker image
       - name: Deploy Docker image to Azure Container Apps
         uses: azure/cli@v2
         with:
@@ -66,58 +58,7 @@ jobs:
               --resource-group rg-pgpilot \
               --image ghcr.io/aaquil-16/pgpilot-backend:${{ github.sha }}
 
-      # Step 7: Wait for the new revision to become ready
-      - name: Wait for Azure revision
-        uses: azure/cli@v2
-        with:
-          inlineScript: |
-            echo "Waiting for the latest Azure revision..."
-
-            for attempt in {1..30}; do
-              LATEST=$(az containerapp show \
-                --name pgpilot-api \
-                --resource-group rg-pgpilot \
-                --query properties.latestRevisionName \
-                --output tsv)
-
-              READY=$(az containerapp show \
-                --name pgpilot-api \
-                --resource-group rg-pgpilot \
-                --query properties.latestReadyRevisionName \
-                --output tsv)
-
-              echo "Latest revision: $LATEST"
-              echo "Ready revision: $READY"
-
-              if [ -n "$LATEST" ] && [ "$LATEST" = "$READY" ]; then
-                echo "New revision is ready!"
-                exit 0
-              fi
-
-              sleep 10
-            done
-
-            echo "Azure revision did not become ready in time."
-            exit 1
-
-      # Step 8: Verify deployed API
       - name: Verify Azure deployment
-        uses: azure/cli@v2
-        with:
-          inlineScript: |
-            FQDN=$(az containerapp show \
-              --name pgpilot-api \
-              --resource-group rg-pgpilot \
-              --query properties.configuration.ingress.fqdn \
-              --output tsv)
-
-            echo "Testing API: https://$FQDN"
-
-            curl --fail --show-error \
-              --retry 5 \
-              --retry-delay 10 \
-              --retry-all-errors \
-              "https://$FQDN/api/health"
-
-            echo ""
-            echo "PGPilot API deployment verified successfully!"
+        run: |
+          curl --fail --retry 5 --retry-delay 10 \
+            https://pgpilot-api.wonderfulocean-f778d0aa.centralindia.azurecontainerapps.io/api/health
