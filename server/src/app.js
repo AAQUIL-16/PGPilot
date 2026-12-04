@@ -926,7 +926,7 @@ app.post("/api/commute/matrix", async (req, res) => {
 
   } catch (error) {
 
-    console.error("Matrix calculation failed:", error.message);
+    console.error("Matrix calculation failed:", error);
 
 
 
