@@ -1,5 +1,5 @@
 const MATRIX_API_BASE_URL =
-  "https://api.heigit.org/openrouteservice/v2/matrix";
+  "api.heigit.org/openrouteservice/v2/matrix";
 
 // Supported travel modes
 const ALLOWED_MODES = [
