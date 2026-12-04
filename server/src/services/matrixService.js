@@ -1,7 +1,7 @@
+
 const MATRIX_API_BASE_URL =
   "https://api.heigit.org/openrouteservice/v2/matrix";
 
-// Supported travel modes
 const ALLOWED_MODES = [
   "driving-car",
   "foot-walking",
@@ -17,24 +17,23 @@ async function calculateCommuteMatrix(
   const apiKey = process.env.OPENROUTESERVICE_API_KEY;
 
   if (!apiKey) {
-    throw new Error("OpenRouteService API key is missing");
+    throw new Error("OPENROUTESERVICE_API_KEY is missing");
   }
 
   if (!ALLOWED_MODES.includes(mode)) {
-    throw new Error("Unsupported travel mode");
+    throw new Error(`Unsupported travel mode: ${mode}`);
   }
 
-  if (!Array.isArray(pgs) || pgs.length === 0) {
-    throw new Error("At least one PG is required");
-  }
-
-  if (pgs.length > 20) {
-    throw new Error("Maximum 20 PGs allowed per request");
+  if (!Array.isArray(pgs) || pgs.length === 0 || pgs.length > 20) {
+    throw new Error("Provide between 1 and 20 PGs");
   }
 
   const locations = [
     [Number(destinationLongitude), Number(destinationLatitude)],
-    ...pgs.map((pg) => [Number(pg.longitude), Number(pg.latitude)]),
+    ...pgs.map((pg) => [
+      Number(pg.longitude),
+      Number(pg.latitude),
+    ]),
   ];
 
   const validCoordinates = locations.every(
@@ -51,24 +50,41 @@ async function calculateCommuteMatrix(
     throw new Error("Invalid destination or PG coordinates");
   }
 
-  const matrixApiUrl = `${MATRIX_API_BASE_URL}/${mode}`;
-  
-  const response = await fetch(matrixApiUrl, {
-    method: "POST",
-    headers: {
-      Authorization: apiKey,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      locations,
-      sources: pgs.map((_, index) => index + 1),
-      destinations: [0],
-      metrics: ["distance", "duration"],
-      units: "km",
-    }),
-  });
+  const url = `${MATRIX_API_BASE_URL}/${mode}`;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+
+  let response;
+
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        locations,
+        sources: pgs.map((_, index) => index + 1),
+        destinations: [0],
+        metrics: ["distance", "duration"],
+        units: "km",
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("OpenRouteService matrix request timed out");
+    }
+
+    throw new Error(`OpenRouteService network error: ${error.message}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const contentType = response.headers.get("content-type") || "";
   const responseText = await response.text();
 
   let data;
@@ -76,33 +92,38 @@ async function calculateCommuteMatrix(
   try {
     data = JSON.parse(responseText);
   } catch {
-    console.error("OpenRouteService non-JSON response:", {
-      url: matrixApiUrl,
+    console.error("OpenRouteService returned non-JSON response:", {
+      url,
       status: response.status,
-      contentType: response.headers.get("content-type"),
-      bodyStart: responseText.slice(0, 500),
+      contentType,
+      responseStart: responseText.slice(0, 500),
     });
 
     throw new Error(
-      `OpenRouteService returned HTML or invalid JSON (HTTP ${response.status})`
+      `OpenRouteService returned non-JSON data (HTTP ${response.status})`
     );
   }
 
   if (!response.ok) {
-    console.error("OpenRouteService API error:", {
+    console.error("OpenRouteService error:", {
       status: response.status,
-      error: data.error,
+      response: data,
     });
 
     throw new Error(
       data.error?.message ||
-      `OpenRouteService failed with HTTP ${response.status}`
+      data.message ||
+      `OpenRouteService request failed (HTTP ${response.status})`
     );
   }
 
-  if (!Array.isArray(data.durations) ||
-      !Array.isArray(data.distances)) {
-    throw new Error("Invalid OpenRouteService matrix response");
+  if (
+    !Array.isArray(data.durations) ||
+    !Array.isArray(data.distances) ||
+    data.durations.length !== pgs.length ||
+    data.distances.length !== pgs.length
+  ) {
+    throw new Error("OpenRouteService returned an invalid matrix structure");
   }
 
   return pgs.map((pg, index) => {
@@ -113,11 +134,13 @@ async function calculateCommuteMatrix(
       googlePlaceId: pg.googlePlaceId,
       name: pg.name,
       roadDistanceKm:
-        distanceKm == null ? null : Number(distanceKm.toFixed(2)),
+        Number.isFinite(distanceKm)
+          ? Number(distanceKm.toFixed(2))
+          : null,
       commuteMinutes:
-        durationSeconds == null
-          ? null
-          : Number((durationSeconds / 60).toFixed(1)),
+        Number.isFinite(durationSeconds)
+          ? Number((durationSeconds / 60).toFixed(1))
+          : null,
       mode,
     };
   });
