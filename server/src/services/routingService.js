@@ -1,5 +1,5 @@
- const ROUTING_API_URL =
-  "https://api.openrouteservice.org/v2/directions";
+const ROUTING_API_URL =
+  "https://api.heigit.org/openrouteservice/v2/directions";
 
 async function calculateCommute(
   startLatitude,
