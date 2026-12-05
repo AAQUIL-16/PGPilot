@@ -52,8 +52,25 @@ async function calculateCommute(
     }
   );
 
-  const data = await response.json();
+  const contentType = response.headers.get("content-type") || "";
 
+console.log("[ORS Routing]", {
+  status: response.status,
+  statusText: response.statusText,
+  url: response.url,
+  contentType,
+  redirected: response.redirected,
+});
+
+if (!contentType.includes("application/json")) {
+  throw new Error(
+    `ORS Routing returned non-JSON response. ` +
+    `HTTP ${response.status} ${response.statusText}. ` +
+    `Content-Type: ${contentType}`
+  );
+}
+
+const data = await response.json();
   if (!response.ok) {
     throw new Error(
       data.error?.message ||
